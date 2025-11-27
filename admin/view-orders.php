@@ -7,7 +7,9 @@ $pageTitle = 'View Orders';
 
 $pdo = getDB();
 
+// =========================
 // Handle status update
+// =========================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
     $order_id = intval($_POST['order_id'] ?? 0);
     $status   = $_POST['status'] ?? '';
@@ -23,7 +25,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
     }
 }
 
+// =========================
+// Status summary (for chips)
+// =========================
+$statusCounts = [
+    'pending'    => 0,
+    'processing' => 0,
+    'shipped'    => 0,
+    'delivered'  => 0,
+    'cancelled'  => 0,
+];
+
+$stmt = $pdo->query("
+    SELECT status, COUNT(*) AS cnt
+    FROM orders
+    GROUP BY status
+");
+$totalOrders = 0;
+while ($row = $stmt->fetch()) {
+    $status = $row['status'];
+    $cnt    = (int)$row['cnt'];
+    $totalOrders += $cnt;
+
+    if (array_key_exists($status, $statusCounts)) {
+        $statusCounts[$status] = $cnt;
+    }
+}
+
+// =========================
 // Get all orders
+// =========================
 $stmt = $pdo->query("
     SELECT o.*, u.username, u.full_name, u.email
     FROM orders o
@@ -35,7 +66,44 @@ $orders = $stmt->fetchAll();
 include '../includes/header.php';
 ?>
 
-<h2>All Orders</h2>
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h2 class="mb-0">All Orders</h2>
+        <small class="text-muted">
+            Manage every order and update its status in real time.
+        </small>
+    </div>
+    <span class="badge bg-secondary px-3 py-2">
+        Total Orders: <?php echo $totalOrders; ?>
+    </span>
+</div>
+
+<!-- Status overview chips -->
+<div class="card mb-4 border-0 shadow-sm">
+    <div class="card-body d-flex flex-wrap gap-2 align-items-center">
+        <span class="fw-semibold me-2">Status Overview:</span>
+
+        <span class="badge bg-warning-subtle text-dark border border-warning-subtle">
+            Pending: <strong><?php echo $statusCounts['pending']; ?></strong>
+        </span>
+        <span class="badge bg-info-subtle text-dark border border-info-subtle">
+            Processing: <strong><?php echo $statusCounts['processing']; ?></strong>
+        </span>
+        <span class="badge bg-primary-subtle text-dark border border-primary-subtle">
+            Shipped: <strong><?php echo $statusCounts['shipped']; ?></strong>
+        </span>
+        <span class="badge bg-success-subtle text-dark border border-success-subtle">
+            Delivered: <strong><?php echo $statusCounts['delivered']; ?></strong>
+        </span>
+        <span class="badge bg-danger-subtle text-dark border border-danger-subtle">
+            Cancelled: <strong><?php echo $statusCounts['cancelled']; ?></strong>
+        </span>
+
+        <span class="ms-auto small text-muted">
+            Tip: Changing the dropdown will auto-save the new status.
+        </span>
+    </div>
+</div>
 
 <?php if (empty($orders)): ?>
     <div class="alert alert-info">
@@ -72,7 +140,7 @@ include '../includes/header.php';
                     </td>
                     <td><?php echo date('M d, Y H:i', strtotime($order['created_at'])); ?></td>
                     <td><strong><?php echo formatPrice($order['total_amount']); ?></strong></td>
-                    <td style="min-width: 140px;">
+                    <td style="min-width: 160px;">
                         <form method="POST" action="" class="d-flex align-items-center gap-1">
                             <input type="hidden" name="order_id" value="<?php echo $order['id']; ?>">
                             <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
